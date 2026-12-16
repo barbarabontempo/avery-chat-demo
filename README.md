@@ -36,9 +36,10 @@ Timeouts are scaled down: the orchestrator gives up at **6s** (Avery: 60s) and t
 cd ~/Downloads/avery-chat-demo
 ./start.sh                                   # own Agent + trace-agent on 28125/28126, then 4 services
 .venv/bin/python generate.py --sessions 40   # traffic: both modes, about 4 minutes
+./traffic.sh                                 # continuous traffic: 4 members every ~90s (SESSIONS=, PAUSE=, MODE= to change)
 open "http://localhost:9000/?mode=after"     # drive it by hand
 .venv/bin/python rca_story.py [--before]    # one scripted member for the RCA walkthrough (RCA_WALKTHROUGH.md)
-./stop.sh
+./stop.sh                                    # stops services, agent, and continuous traffic
 ```
 The sandbox API key is read from `~/.avery-demo/api_key` (chmod 600). It is never written into this folder.
 **Never change the ports to 8125/8126/8135/8136.** Those belong to the IT-managed Agent on this Mac, which

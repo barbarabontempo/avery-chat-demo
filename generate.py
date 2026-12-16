@@ -2,6 +2,7 @@
 Traffic generator: each simulated member is a fresh Chrome context, so a real, separate RUM session.
 
   .venv/bin/python generate.py --sessions 40 --mode both --concurrency 4
+  ./traffic.sh        # continuous: 4 members every ~90s, both modes, until ./stop.sh
 
 Scenario mix per chat turn (mirrors what we saw in Avery's UAT traces):
   normal 60% · slow_provider (orchestrator timeout -> "technical issue") 15%
@@ -51,14 +52,24 @@ async def member(browser, mode, i, sem):
             await ctx.close()
 
 
-async def main(a):
+async def batch(a, start):
     modes = ["before", "after"] if a.mode == "both" else [a.mode]
     sem = asyncio.Semaphore(a.concurrency)
     async with async_playwright() as pw:
         browser = await pw.chromium.launch(channel="chrome", headless=not a.show)
-        await asyncio.gather(*[member(browser, modes[i % len(modes)], i, sem) for i in range(a.sessions)])
+        await asyncio.gather(*[member(browser, modes[i % len(modes)], start + i, sem) for i in range(a.sessions)])
         await browser.close()
-    print("done")
+
+
+async def main(a):
+    if not a.forever:
+        await batch(a, 0); print("done"); return
+    # Continuous traffic for live RCA demos: a batch of members, a pause, repeat until stop.sh.
+    n = 0
+    while True:
+        print(f"batch starting at member {n}", flush=True)
+        await batch(a, n); n += a.sessions
+        await asyncio.sleep(random.uniform(a.pause * 0.5, a.pause * 1.5))
 
 
 if __name__ == "__main__":
@@ -67,4 +78,6 @@ if __name__ == "__main__":
     ap.add_argument("--mode", choices=["before", "after", "both"], default="both")
     ap.add_argument("--concurrency", type=int, default=4)
     ap.add_argument("--show", action="store_true", help="show the browser windows")
+    ap.add_argument("--forever", action="store_true", help="keep generating batches until stopped")
+    ap.add_argument("--pause", type=float, default=90, help="average seconds between batches with --forever")
     asyncio.run(main(ap.parse_args()))
