@@ -1,0 +1,35 @@
+# Dedicated Agent for the Avery chat demo. Sends ONLY to Barbara's sandbox (US1).
+# Runs in the foreground from start.sh; does not touch the IT-managed Agent under /opt.
+# The API key is passed as DD_API_KEY from ~/.avery-demo/api_key at launch, never stored here.
+site: datadoghq.com
+hostname: avery-demo-host
+env: demo
+
+run_path: /Users/barbara.bontempo/Downloads/avery-chat-demo/agent/run
+confd_path: /Users/barbara.bontempo/Downloads/avery-chat-demo/agent/conf.d
+log_file: /Users/barbara.bontempo/Downloads/avery-chat-demo/logs/agent.log
+auth_token_file_path: /Users/barbara.bontempo/Downloads/avery-chat-demo/agent/run/auth_token
+ipc_cert_file_path: /Users/barbara.bontempo/Downloads/avery-chat-demo/agent/run/ipc_cert.pem
+
+# Separate ports so nothing collides with the IT-managed Agent (which uses 8135/8136)
+cmd_port: 5091
+expvar_port: 5092
+GUI_port: -1
+dogstatsd_port: 28125
+apm_config:
+  enabled: true
+  receiver_port: 28126
+  debug:
+    port: 28127
+  log_file: /Users/barbara.bontempo/Downloads/avery-chat-demo/logs/trace-agent.log
+
+logs_enabled: true
+logs_config:
+  run_path: /Users/barbara.bontempo/Downloads/avery-chat-demo/agent/run
+
+process_config:
+  process_collection:
+    enabled: false
+inventories_configuration_enabled: false
+enable_metadata_collection: false
+cloud_provider_metadata: []

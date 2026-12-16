@@ -1,0 +1,5 @@
+logs:
+  - type: file
+    path: /Users/barbara.bontempo/Downloads/avery-chat-demo/logs/avery-demo-*.log
+    service: avery-demo
+    source: python

@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Health · Member Portal (demo)</title>
+<script src="https://www.datadoghq-browser-agent.com/us1/v7/datadog-rum.js"></script>
+<style>
+  :root { --p:#5b2bd6; --ink:#1d1b26; --mut:#6b6880; --bg:#f6f5fa; --card:#fff; --line:#e4e1ee; }
+  * { box-sizing:border-box } body { margin:0; font:15px/1.45 -apple-system, Segoe UI, Arial, sans-serif; color:var(--ink); background:var(--bg) }
+  header { background:var(--p); color:#fff; padding:14px 24px; display:flex; gap:24px; align-items:center }
+  header b { font-size:18px } nav a { color:#e9e3ff; text-decoration:none; margin-right:16px; cursor:pointer } nav a.on { color:#fff; font-weight:600 }
+  .mode { margin-left:auto; font-size:12px; background:#ffffff22; padding:4px 10px; border-radius:999px }
+  main { max-width:900px; margin:24px auto; padding:0 16px } .card { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:18px; margin-bottom:14px }
+  #bubble { position:fixed; right:24px; bottom:24px; background:var(--p); color:#fff; border:0; border-radius:999px; padding:14px 22px; font-size:15px; cursor:pointer; box-shadow:0 6px 18px #0003 }
+  #panel { position:fixed; right:24px; bottom:84px; width:360px; height:460px; background:#fff; border:1px solid var(--line); border-radius:12px; display:none; flex-direction:column; box-shadow:0 10px 30px #0003 }
+  #panel.open { display:flex } #ph { background:var(--p); color:#fff; padding:12px 14px; border-radius:12px 12px 0 0; font-weight:600 }
+  #msgs { flex:1; overflow:auto; padding:12px; display:flex; flex-direction:column; gap:8px }
+  .m { padding:8px 11px; border-radius:10px; max-width:85% } .u { align-self:flex-end; background:#ece6ff } .a { align-self:flex-start; background:#f2f2f5 } .a.f { background:#fdecee }
+  #f { display:flex; border-top:1px solid var(--line) } #in { flex:1; border:0; padding:12px; font:inherit } #send { border:0; background:none; color:var(--p); font-weight:600; padding:0 14px; cursor:pointer }
+</style>
+</head>
+<body>
+<header><b>Acme Health</b>
+  <nav><a data-v="/dashboard">Dashboard</a><a data-v="/claims">Claims</a><a data-v="/benefits">Benefits</a><a data-v="/findcare">Find care</a></nav>
+  <span class="mode" id="modeTag"></span></header>
+<main><div class="card"><h2 id="title">Dashboard</h2><p id="body">Welcome back. This is a synthetic member portal used to demo Datadog RUM, APM, and Agent Observability correlation. No real member data.</p></div></main>
+<button id="bubble">Chat</button>
+<div id="panel"><div id="ph">Ask Avery (demo)</div><div id="msgs"></div>
+  <form id="f"><input id="in" placeholder="Ask about claims, benefits, a doctor…" autocomplete="off"><button id="send">Send</button></form></div>
+
+<script>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var MODE = q.get('mode') === 'before' ? 'before' : 'after';
+  document.getElementById('modeTag').textContent = 'mode: ' + MODE;
+  var uuid = function () { return crypto.randomUUID(); };
+
+  // ---------------- RUM SDK init: the only difference between before and after
+  var cfg = {
+    applicationId: 'a3acd8be-5344-409b-9bc6-db6bf4c95609',
+    clientToken: 'pubfff39430a4042100985f12dd593afaeb',
+    site: 'datadoghq.com', service: 'avery-demo-web-ui', env: 'demo', version: '1.0.0',
+    sessionSampleRate: 100, sessionReplaySampleRate: 100,
+    trackResources: true, trackUserInteractions: true, trackLongTasks: true,
+    defaultPrivacyLevel: 'mask-user-input'
+  };
+  if (MODE === 'after') {
+    cfg.traceSampleRate = 100;                                          // Fix 2a
+    cfg.allowedTracingUrls = [{ match: location.origin + '/askai/', propagatorTypes: ['tracecontext', 'datadog'] }];
+    cfg.betaTrackWebSockets = true;                                     // Fix 2c (Preview)
+  }
+  window.DD_RUM && DD_RUM.init(cfg);
+  DD_RUM.setGlobalContextProperty('demo_mode', MODE);
+  if (MODE === 'after') DD_RUM.setUser({ id: uuid() });                 // Fix 5a: non-PHI id
+  else DD_RUM.setUser({ name: 'Test Member ' + Math.floor(1000 + Math.random() * 9000) }); // mimics names-in-RUM (synthetic)
+
+  // ---------------- SPA navigation (route changes create RUM views)
+  var PAGES = { '/dashboard': 'Welcome back.', '/claims': 'Your recent claims.', '/benefits': 'Your plan benefits.', '/findcare': 'Find in-network care.' };
+  function go(path) {
+    history.pushState({}, '', path + location.search);
+    document.getElementById('title').textContent = path.slice(1).replace(/^./, function (c) { return c.toUpperCase(); });
+    document.getElementById('body').textContent = PAGES[path] || '';
+    document.querySelectorAll('nav a').forEach(function (a) { a.classList.toggle('on', a.dataset.v === path); });
+  }
+  document.querySelectorAll('nav a').forEach(function (a) { a.onclick = function () { go(a.dataset.v); }; });
+
+  // ---------------- Chat widget
+  var conversationId = 'avery-chat-' + uuid();
+  var averySessionId = uuid();           // Avery's own session id
+  var ws, pending = [], msgs = document.getElementById('msgs');
+  function add(cls, text) { var d = document.createElement('div'); d.className = 'm ' + cls; d.textContent = text; msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; }
+  var H = { 'content-type': 'application/json', 'x-demo-mode': MODE };
+
+  function openChat() {
+    document.getElementById('panel').classList.add('open');
+    if (ws) return Promise.resolve();
+    return Promise.all([
+      fetch('/askai/edge/userInfo', { headers: H }),
+      fetch('/askai/edge/conversations/history', { method: 'POST', headers: H, body: JSON.stringify({ conversation_id: conversationId }) })
+    ]).then(function () {
+      return new Promise(function (res) {
+        ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/askai/edge/ws/conversations');
+        ws.onopen = function () { add('a', "Hi! I'm Avery. How can I help?"); res(); };
+        ws.onmessage = function (e) {
+          var r = JSON.parse(e.data), done = pending.shift();
+          add('a' + (r.fallback ? ' f' : ''), r.reply);
+          if (MODE === 'after') {                                         // Fix 5b
+            if (r.fallback) {
+              DD_RUM.addAction('avery_fallback_response_shown', { conversation_id: conversationId });
+              // Also a RUM error: shows in Error Tracking, and sessions with errors are the ones retention keeps
+              DD_RUM.addError(new Error('Avery fallback response shown to member'), { conversation_id: conversationId, response_type: 'fallback' });
+            }
+            if (r.intent === 'escalation') DD_RUM.addAction('avery_escalated_to_advocate', { conversation_id: conversationId });
+          }
+          done && done(r);
+        };
+      });
+    });
+  }
+  document.getElementById('bubble').onclick = openChat;
+
+  function send(text, scenario) {
+    return openChat().then(function () {
+      add('u', text);
+      var m = { message: text, conversation_id: conversationId, avery_session_id: averySessionId, mode: MODE, scenario: scenario || 'normal' };
+      if (MODE === 'after') m.session_id = DD_RUM.getInternalContext().session_id;   // Section 4 fix, hop 1
+      return new Promise(function (res) { pending.push(res); ws.send(JSON.stringify(m)); });
+    });
+  }
+  document.getElementById('f').onsubmit = function (e) { e.preventDefault(); var i = document.getElementById('in'); if (i.value) send(i.value); i.value = ''; };
+
+  window.demo = { go: go, openChat: openChat, send: send, mode: MODE, conversationId: conversationId };
+  go(location.pathname === '/' ? '/dashboard' : location.pathname);
+})();
+</script>
+</body>
+</html>
