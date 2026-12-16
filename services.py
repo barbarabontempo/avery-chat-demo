@@ -120,6 +120,9 @@ if ROLE == "edge":
                                "sessionId": msg.get("avery_session_id"), "scenario": msg.get("scenario", "normal")}
                     if mode == "after":
                         payload["rum_session_id"] = msg.get("session_id")   # Section 4 fix, hop 2
+                        # WebSocket turns can't carry RUM trace headers, so tag the turn with the
+                        # RUM session ID: APM search @rum_session_id:<id> finds every turn in a session.
+                        span.set_tag("rum_session_id", msg.get("session_id"))
                     log.info("chat turn received", extra={"conversation_id": msg.get("conversation_id"), "demo_mode": mode})
                     r = await client.post(f"{ORCH_URL}/invocations", json=payload, headers={"x-demo-mode": mode})
                     await ws.send_text(json.dumps(r.json()))

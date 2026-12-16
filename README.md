@@ -57,4 +57,6 @@ Scenario mix per chat turn: normal 60% · slow_provider 15% (scheduling DB lock 
 | 4 · RUM ↔ Agent Obs | No RUM Session link / no LLM Traces button | Agent trace header: **RUM Session**; RUM session panel: **LLM Traces** |
 | 5 · Finding a member | `@usr.name` = "Test Member 1234" | `@usr.id` = UUID; actions `avery_fallback_response_shown`, `avery_escalated_to_advocate` |
 | 6 · Logs ↔ traces | (both) Logs tab on APM traces shows the service logs | |
+| Browser logs ↔ RUM | No browser logs | Logs `service:avery-demo-web-ui @demo_mode:after` ("chat websocket open", "Avery fallback response shown to member"); each carries the RUM session, so they show in the session's Logs tab |
+| 2c · WebSocket turn → session | Chat-turn traces have no link to the RUM session | APM `@rum_session_id:<RUM session id>` finds every chat turn in that session |
 | 8 · The use case | "technical issue" turn, status OK | Same turn: red `agent_invocation` with `ReadTimeout`, fallback tag, one click to the RUM session |

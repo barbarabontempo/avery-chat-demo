@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Acme Health · Member Portal (demo)</title>
 <script src="https://www.datadoghq-browser-agent.com/us1/v7/datadog-rum.js"></script>
+<script src="https://www.datadoghq-browser-agent.com/us1/v7/datadog-logs.js"></script>
 <style>
   :root { --p:#5b2bd6; --ink:#1d1b26; --mut:#6b6880; --bg:#f6f5fa; --card:#fff; --line:#e4e1ee; }
   * { box-sizing:border-box } body { margin:0; font:15px/1.45 -apple-system, Segoe UI, Arial, sans-serif; color:var(--ink); background:var(--bg) }
@@ -55,6 +56,17 @@
   if (MODE === 'after') DD_RUM.setUser({ id: uuid() });                 // Fix 5a: non-PHI id
   else DD_RUM.setUser({ name: 'Test Member ' + Math.floor(1000 + Math.random() * 9000) }); // mimics names-in-RUM (synthetic)
 
+  // ---------------- Browser Logs SDK (after mode): with RUM on the same page, every browser log
+  // carries the RUM session and view IDs, so logs show in the RUM session and vice versa.
+  var blog = { info: function () {}, warn: function () {} };
+  if (MODE === 'after' && window.DD_LOGS) {
+    DD_LOGS.init({ clientToken: cfg.clientToken, site: cfg.site, service: cfg.service, env: cfg.env, version: cfg.version,
+                   forwardErrorsToLogs: true, sessionSampleRate: 100 });
+    DD_LOGS.setGlobalContextProperty('demo_mode', MODE);
+    DD_LOGS.setUser({ id: DD_RUM.getUser().id });
+    blog = DD_LOGS.logger;
+  }
+
   // ---------------- SPA navigation (route changes create RUM views)
   var PAGES = { '/dashboard': 'Welcome back.', '/claims': 'Your recent claims.', '/benefits': 'Your plan benefits.', '/findcare': 'Find in-network care.' };
   function go(path) {
@@ -81,7 +93,8 @@
     ]).then(function () {
       return new Promise(function (res) {
         ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/askai/edge/ws/conversations');
-        ws.onopen = function () { add('a', "Hi! I'm Avery. How can I help?"); res(); };
+        ws.onopen = function () { add('a', "Hi! I'm Avery. How can I help?"); blog.info('chat websocket open', { conversation_id: conversationId }); res(); };
+        ws.onclose = function (e) { blog.warn('chat websocket closed', { conversation_id: conversationId, code: e.code }); };
         ws.onmessage = function (e) {
           var r = JSON.parse(e.data), done = pending.shift();
           add('a' + (r.fallback ? ' f' : ''), r.reply);
@@ -90,6 +103,7 @@
               DD_RUM.addAction('avery_fallback_response_shown', { conversation_id: conversationId });
               // Also a RUM error: shows in Error Tracking, and sessions with errors are the ones retention keeps
               DD_RUM.addError(new Error('Avery fallback response shown to member'), { conversation_id: conversationId, response_type: 'fallback' });
+              blog.warn('Avery fallback response shown to member', { conversation_id: conversationId, response_type: 'fallback' });
             }
             if (r.intent === 'escalation') DD_RUM.addAction('avery_escalated_to_advocate', { conversation_id: conversationId });
           }
