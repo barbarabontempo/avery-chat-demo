@@ -22,7 +22,7 @@ echo "agents starting…"; for i in {1..40}; do nc -z localhost 28126 2>/dev/nul
 lsof -nP -a -p $(cat agent/run/trace-agent.pid) -iTCP:28126 -sTCP:LISTEN >/dev/null 2>&1 || { echo "28126 is not owned by the demo trace-agent. Aborting."; ./stop.sh; exit 1; }
 
 common=(DD_ENV=demo DD_VERSION=1.0.0 DD_TRACE_AGENT_URL=http://localhost:28126 DD_DOGSTATSD_URL=udp://localhost:28125
-        DD_LLMOBS_ENABLED=1 DD_LLMOBS_ML_APP=avery-demo-after DD_LOGS_INJECTION=true DD_TRACE_SAMPLE_RATE=1
+        DD_LLMOBS_ENABLED=1 DD_LLMOBS_ML_APP=avery-demo-after DD_LOGS_INJECTION=true DD_TRACE_SAMPLE_RATE=1 DD_RUNTIME_METRICS_ENABLED=true
         DD_REMOTE_CONFIGURATION_ENABLED=false DD_INSTRUMENTATION_TELEMETRY_ENABLED=false)
 start() {  # role service port
   env $common ROLE=$1 DD_SERVICE=$2 nohup .venv/bin/ddtrace-run .venv/bin/uvicorn services:app --port $3 --log-level warning \
